@@ -9,12 +9,12 @@ Mind that as a hobby project, the codebase has not been manually reviewed and th
 ## Download & Installation
 
 > [!IMPORTANT]
-> **[Download EntAlt 0.14.0 APK (`EntAlt-0.14.0-optimized.apk`)](output/apk/EntAlt-0.14.0-optimized.apk)**
-> Android 8.0+ (API 26), R8-minified, development-signed · [`SHA-256`](output/apk/EntAlt-0.14.0-optimized.apk.sha256): `e1c88f02b33e5e606c3df25ab45b11dfbb6ce9e40db21d4c0b6bb6dd90d11317`
+> **[Download EntAlt 0.14.1 APK (`EntAlt-0.14.1-optimized.apk`)](output/apk/EntAlt-0.14.1-optimized.apk)**
+> Android 8.0+ (API 26), R8-minified, development-signed · [`SHA-256`](output/apk/EntAlt-0.14.1-optimized.apk.sha256): `fa55701a62148db1aaac7f139112413d9640ae1d19340bafbfc66e73444382f3`
 
 1. Download the APK above onto your Android device or wall-mounted unit and open it to install (allow installs from unknown sources if prompted), or install over ADB:
    ```sh
-   adb install -r output/apk/EntAlt-0.14.0-optimized.apk
+   adb install -r output/apk/EntAlt-0.14.1-optimized.apk
    ```
 2. Launch EntAlt and sign in using the **username and password assigned to you by Entia** (or choose **Explore the demo home** to preview the interface offline).
 

@@ -6,13 +6,11 @@ import android.content.ContextWrapper
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -22,10 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -72,18 +67,19 @@ import si.hafnar.entalt.domain.outdoorTemperatureTone
     roomId: Long? = null,
     onClimate: (Long) -> Unit = {},
     onVentilation: () -> Unit = {},
-    onReconnect: () -> Unit = {}
+    onReconnect: () -> Unit = {},
+    nowProvider: () -> Long = { System.currentTimeMillis() }
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val view = LocalView.current
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(lifecycle) {
+    var now by remember { mutableLongStateOf(nowProvider()) }
+    LaunchedEffect(lifecycle, nowProvider) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                now = System.currentTimeMillis()
-                delay(60_000 - now % 60_000)
+                now = nowProvider()
+                delay(60_000L - Math.floorMod(now, 60_000L))
             }
         }
     }
@@ -202,9 +198,6 @@ import si.hafnar.entalt.domain.outdoorTemperatureTone
         val clockSize = (effectiveDim * if (hasHeatingRow) 0.32f else 0.35f).sp
         val readingSize = (effectiveDim * if (hasHeatingRow) 0.105f else 0.1125f).sp
         val labelSize = (effectiveDim * 0.042f).coerceIn(12f, 18f).sp
-        val circleSize = (minDim * 0.062f).coerceIn(20f, 29f).dp
-        val circleFont = (effectiveDim * 0.033f).coerceIn(10f, 14f).sp
-        val circleSpacing = (minDim * 0.020f).coerceIn(5f, 10f).dp
         val barHeight = (minDim * 0.085f).coerceIn(30f, 44f).dp
 
         Column(Modifier.fillMaxSize()) {
@@ -222,9 +215,8 @@ import si.hafnar.entalt.domain.outdoorTemperatureTone
                     now = now,
                     locale = locale,
                     activeColor = white,
-                    circleSize = circleSize,
-                    fontSize = circleFont,
-                    spacing = circleSpacing
+                    maxWidth = (minDim * 0.80f).dp,
+                    minDim = minDim
                 )
 
                 Column(
@@ -545,115 +537,45 @@ import si.hafnar.entalt.domain.outdoorTemperatureTone
     now: Long,
     locale: Locale,
     activeColor: Color,
-    circleSize: Dp = 24.dp,
-    fontSize: TextUnit = 12.sp,
-    spacing: Dp = 5.dp
+    maxWidth: Dp,
+    minDim: Float
 ) {
     val calendar = remember(now) { Calendar.getInstance().apply { timeInMillis = now } }
-    val currentDayOfWeek = calendar.get(Calendar.DAY_OF_WEEK)
+    val activeIndex = (calendar.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Mon=0 .. Sun=6
     val dateDescription = remember(now, locale) { SimpleDateFormat("EEEE, d MMM", locale).format(Date(now)) }
-    val slovenian = locale.language == "sl"
-    val days = if (slovenian) {
-        listOf(2 to "P", 3 to "T", 4 to "S", 5 to "Č", 6 to "P", 7 to "S", 1 to "N")
-    } else {
-        listOf(2 to "M", 3 to "T", 4 to "W", 5 to "T", 6 to "F", 7 to "S", 1 to "S")
-    }
-    val activeIndex = days.indexOfFirst { it.first == currentDayOfWeek }.coerceAtLeast(0)
-    val dotSize = circleSize * 0.88f
-    val thumbWidth = circleSize * 1.42f
-    val panelBg = Color(0xFF080909)
-    val pastFill = activeColor.copy(alpha = 0.16f)
-    val pastBorder = activeColor.copy(alpha = 0.28f)
-    val pastText = activeColor.copy(alpha = 0.52f)
-    val futureFillWeekday = activeColor.copy(alpha = 0.05f)
-    val futureBorderWeekday = activeColor.copy(alpha = 0.12f)
-    val futureBorderWeekend = activeColor.copy(alpha = 0.24f)
-    val futureText = activeColor.copy(alpha = 0.26f)
-    val thumbFill = activeColor.copy(alpha = 0.62f)
-    val thumbBorder = activeColor.copy(alpha = 0.78f)
-    val elapsedTrack = activeColor.copy(alpha = 0.42f)
-    val remainingTrack = activeColor.copy(alpha = 0.14f)
+    val barHeight = (minDim * 0.020f).coerceIn(5f, 9f).dp
+    val activeHeight = (minDim * 0.034f).coerceIn(9f, 15f).dp
+    val gap = (minDim * 0.018f).coerceIn(4f, 8f).dp
+    val weekendGap = gap * 2.5f
 
     Row(
         modifier = Modifier
-            .clearAndSetSemantics { contentDescription = dateDescription }
-            .drawBehind {
-                val spacingPx = spacing.toPx()
-                val dotW = dotSize.toPx()
-                val thumbW = thumbWidth.toPx()
-                fun centerX(idx: Int): Float {
-                    var x = 0f
-                    for (i in 0 until idx) {
-                        x += (if (i == activeIndex) thumbW else dotW) + spacingPx
-                    }
-                    return x + (if (idx == activeIndex) thumbW else dotW) / 2f
-                }
-                val startX = centerX(0)
-                val endX = centerX(days.lastIndex)
-                val activeX = centerX(activeIndex)
-                val y = size.height / 2f
-                drawLine(
-                    color = remainingTrack,
-                    start = Offset(startX, y),
-                    end = Offset(endX, y),
-                    strokeWidth = 1.5.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                if (activeIndex > 0) {
-                    drawLine(
-                        color = elapsedTrack,
-                        start = Offset(startX, y),
-                        end = Offset(activeX, y),
-                        strokeWidth = 2.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
-            },
-        horizontalArrangement = Arrangement.spacedBy(spacing),
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
+            .height(activeHeight)
+            .clearAndSetSemantics { contentDescription = dateDescription },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        days.forEachIndexed { index, (_, label) ->
-            val isWeekend = index >= 5
+        for (index in 0 until 7) {
+            if (index > 0) {
+                Spacer(Modifier.width(if (index == 5) weekendGap else gap))
+            }
             val isActive = index == activeIndex
             val isPast = index < activeIndex
-            val shape = if (isActive) RoundedCornerShape(50) else CircleShape
-            val fill = when {
-                isActive -> thumbFill
-                isPast -> pastFill
-                isWeekend -> Color.Transparent
-                else -> futureFillWeekday
-            }
-            val borderColor = when {
-                isActive -> thumbBorder
-                isPast -> pastBorder
-                isWeekend -> futureBorderWeekend
-                else -> futureBorderWeekday
-            }
-            val textColor = when {
-                isActive -> panelBg
-                isPast -> pastText
-                else -> futureText
+            val isWeekend = index >= 5
+            val segmentColor = when {
+                isActive -> activeColor
+                isPast -> activeColor.copy(alpha = 0.34f)
+                isWeekend -> activeColor.copy(alpha = 0.17f)
+                else -> activeColor.copy(alpha = 0.12f)
             }
             Box(
                 modifier = Modifier
-                    .width(if (isActive) thumbWidth else dotSize)
-                    .height(if (isActive) circleSize else dotSize)
-                    .background(panelBg, shape)
-                    .background(fill, shape)
-                    .border(width = if (isActive) 1.dp else 0.65.dp, color = borderColor, shape = shape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    label,
-                    fontSize = fontSize,
-                    fontWeight = when {
-                        isActive -> FontWeight.Bold
-                        isPast -> FontWeight.Medium
-                        else -> FontWeight.Normal
-                    },
-                    color = textColor
-                )
-            }
+                    .weight(1f)
+                    .height(if (isActive) activeHeight else barHeight)
+                    .clip(RoundedCornerShape(50))
+                    .background(segmentColor)
+            )
         }
     }
 }
