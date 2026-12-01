@@ -1414,7 +1414,7 @@ class EntiaRepository(
     }
 
     fun setOutdoorTempSource(source: String) {
-        if (source !in setOf("sensor", "both", "weather")) return
+        if (source !in setOf("sensor", "weather")) return
         updatePreferences { it.copy(outdoorTempSource = source) }
         syncWeatherLoop()
     }

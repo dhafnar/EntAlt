@@ -436,16 +436,27 @@ class DomainTest {
 
         val customized = defaults.copy(
             disclaimerAccepted = true,
-            outdoorTempSource = "both",
+            outdoorTempSource = "weather",
             weatherLocationName = "Maribor, SI",
             weatherLatitude = 46.5547,
             weatherLongitude = 15.6459,
         ).forAccount("alice")
         val switchedAccount = customized.forAccount("bob")
-        assertEquals("both", switchedAccount.outdoorTempSource)
+        assertEquals("weather", switchedAccount.outdoorTempSource)
         assertEquals("Maribor, SI", switchedAccount.weatherLocationName)
         assertEquals(46.5547, switchedAccount.weatherLatitude, 0.0001)
-        assertEquals("both", customized.forDemo().outdoorTempSource)
+        assertEquals("weather", customized.forDemo().outdoorTempSource)
         assertEquals("Maribor, SI", customized.forDemo().weatherLocationName)
+    }
+
+    @Test fun outdoorTemperatureToneClassifiesFreezingNormalAndHot() {
+        assertEquals(OutdoorTempTone.Freezing, outdoorTemperatureTone(-5.0))
+        assertEquals(OutdoorTempTone.Freezing, outdoorTemperatureTone(-0.1))
+        assertEquals(OutdoorTempTone.Normal, outdoorTemperatureTone(0.0))
+        assertEquals(OutdoorTempTone.Normal, outdoorTemperatureTone(21.5))
+        assertEquals(OutdoorTempTone.Normal, outdoorTemperatureTone(34.9))
+        assertEquals(OutdoorTempTone.Normal, outdoorTemperatureTone(null))
+        assertEquals(OutdoorTempTone.Hot, outdoorTemperatureTone(35.0))
+        assertEquals(OutdoorTempTone.Hot, outdoorTemperatureTone(41.2))
     }
 }

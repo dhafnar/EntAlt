@@ -1119,8 +1119,8 @@ class RepositoryTest {
             assertEquals(0, fetchCalls)
             assertNull(r.state.value.weather.temperatureC)
 
-            // Switching to "both" fetches Open-Meteo temperature for default Ljubljana.
-            r.setOutdoorTempSource("both")
+            // Switching to "weather" fetches Open-Meteo temperature for default Ljubljana.
+            r.setOutdoorTempSource("weather")
             state(r) { it.weather.temperatureC != null }
             assertEquals(1, fetchCalls)
             assertEquals(6.8, r.state.value.weather.temperatureC!!, 0.001)

@@ -1059,7 +1059,6 @@ internal fun controls(home: Home, room: Long?): List<Control> = home.devices.val
                 )
                 val outdoorOptions = listOf(
                     "sensor" to stringResource(R.string.outdoor_source_sensor),
-                    "both" to stringResource(R.string.outdoor_source_both),
                     "weather" to stringResource(R.string.outdoor_source_weather),
                 )
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

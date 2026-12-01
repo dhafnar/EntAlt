@@ -53,7 +53,6 @@ import si.hafnar.entalt.data.*
         "outdoorSource" -> buildList {
             add(back)
             add("sensor" to stringResource(R.string.outdoor_source_sensor_long))
-            add("both" to stringResource(R.string.outdoor_source_both_long))
             add("weather" to stringResource(R.string.outdoor_source_weather_long))
             if (prefs.outdoorTempSource != "sensor") {
                 add("weatherLocation" to prefs.weatherLocationName)

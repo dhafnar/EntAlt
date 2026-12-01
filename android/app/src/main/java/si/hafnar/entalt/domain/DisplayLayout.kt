@@ -12,3 +12,12 @@ fun defaultsToRoomDisplay(widthPx: Int, heightPx: Int): Boolean {
     val ratio = longer.toDouble() / shorter
     return abs(ratio - 4.0 / 3.0) <= 0.08 || (longer <= 960 && abs(ratio - 1.0) <= 0.08)
 }
+
+enum class OutdoorTempTone { Freezing, Normal, Hot }
+
+fun outdoorTemperatureTone(tempC: Double?): OutdoorTempTone = when {
+    tempC == null -> OutdoorTempTone.Normal
+    tempC < 0.0 -> OutdoorTempTone.Freezing
+    tempC >= 35.0 -> OutdoorTempTone.Hot
+    else -> OutdoorTempTone.Normal
+}

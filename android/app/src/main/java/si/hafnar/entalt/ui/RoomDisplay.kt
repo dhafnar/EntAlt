@@ -61,7 +61,9 @@ import kotlin.math.min
 import kotlinx.coroutines.delay
 import si.hafnar.entalt.R
 import si.hafnar.entalt.data.AppState
+import si.hafnar.entalt.domain.OutdoorTempTone
 import si.hafnar.entalt.domain.Room
+import si.hafnar.entalt.domain.outdoorTemperatureTone
 
 /** Ambient 1:1 wall-panel clock face. Shows one room, no mode/room toggle. */
 @Composable internal fun RoomDisplay(
@@ -116,23 +118,13 @@ import si.hafnar.entalt.domain.Room
     val sensorOutdoor = state.home.outdoorTemperature(room?.id)
     val outdoorSource = state.preferences.outdoorTempSource
     val weatherOutdoor = state.weather.temperatureC
-    val outsidePrimary = when (outdoorSource) {
-        "weather" -> weatherOutdoor
-        else -> sensorOutdoor
-    }
+    val outsidePrimary = if (outdoorSource == "weather") weatherOutdoor else sensorOutdoor
     val insideText = indoor?.let { stringResource(R.string.display_temperature, number.format(it)) } ?: "—"
     val outsideText = outsidePrimary?.let { stringResource(R.string.display_temperature, number.format(it)) } ?: "—"
-    val outsideSecondary: String? = when (outdoorSource) {
-        "weather" -> state.preferences.weatherLocationName
-        "both" -> weatherOutdoor?.let {
-            stringResource(
-                R.string.weather_alt_reading,
-                state.preferences.weatherLocationName,
-                stringResource(R.string.display_temperature, number.format(it))
-            )
-        } ?: if (state.weather.loading) stringResource(R.string.weather_loading) else null
-        else -> null
-    }
+    val outsideSecondary: String? = if (outdoorSource == "weather") {
+        if (weatherOutdoor == null && state.weather.loading) stringResource(R.string.weather_loading)
+        else state.preferences.weatherLocationName
+    } else null
     var showControls by remember { mutableStateOf(false) }
     val childLock = state.preferences.childLock
     var holding by remember { mutableStateOf(false) }
@@ -266,8 +258,13 @@ import si.hafnar.entalt.domain.Room
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val outsideColor = when (outdoorTemperatureTone(outsidePrimary)) {
+                                OutdoorTempTone.Freezing -> Color(0xFF7CC4FA)
+                                OutdoorTempTone.Hot -> Color(0xFFFF7A70)
+                                OutdoorTempTone.Normal -> white
+                            }
                             Spacer(Modifier.height(4.dp))
-                            FadingReading(outsideText, white, readingSize)
+                            FadingReading(outsideText, outsideColor, readingSize)
                             if (outsideSecondary != null) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(

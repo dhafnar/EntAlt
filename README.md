@@ -10,7 +10,7 @@ Mind that as a hobby project, the codebase has not been manually reviewed and th
 
 > [!IMPORTANT]
 > **[Download EntAlt 0.14.0 APK (`EntAlt-0.14.0-optimized.apk`)](output/apk/EntAlt-0.14.0-optimized.apk)**
-> Android 8.0+ (API 26), R8-minified, development-signed · [`SHA-256`](output/apk/EntAlt-0.14.0-optimized.apk.sha256): `0af64a9993df2810b871445eacef82f97a974a9f91d059a276fbcab96ba63fa0`
+> Android 8.0+ (API 26), R8-minified, development-signed · [`SHA-256`](output/apk/EntAlt-0.14.0-optimized.apk.sha256): `e1c88f02b33e5e606c3df25ab45b11dfbb6ce9e40db21d4c0b6bb6dd90d11317`
 
 1. Download the APK above onto your Android device or wall-mounted unit and open it to install (allow installs from unknown sources if prompted), or install over ADB:
    ```sh
@@ -35,7 +35,7 @@ Mind that as a hobby project, the codebase has not been manually reviewed and th
 
 - **Android Phone, Tablet & Widget**:
   - Per-room controls for lights, blinds (top-down slider with presets), climate (target temperature and mode, with optional **Hide Cool mode**), and whole-home HRV ventilation.
-  - Optional **Open-Meteo** outdoor air temperature setting (`Sensor`, `Both`, or `Weather` with city search and presets) alongside or instead of the Entia outdoor sensor.
+  - Optional **Open-Meteo** outdoor air temperature setting (`Sensor` or `Weather` with city search and presets) instead of the Entia outdoor sensor.
   - Encrypted credential storage via Android Keystore (`AES/GCM/NoPadding`) with automatic token renewal.
   - Local **Philips Hue** Bridge (CLIP v2) pairing to link bulbs/rooms/zones to Entia switches (preserving sibling bulb states on shared outlets) or add standalone Hue lights.
   - Responsive home-screen widget that adapts to resized launcher dimensions (`1×1` up to `4×3+`).

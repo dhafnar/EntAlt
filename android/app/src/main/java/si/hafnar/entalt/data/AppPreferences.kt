@@ -151,7 +151,8 @@ class AppPreferences(context: Context) : PreferenceStore {
             decodeHueBindings(p[hueBindings]),
             decodeStandaloneHueLights(p[standaloneHueLights]),
             p[language]?.takeIf { it in setOf("system", "en", "sl") } ?: "system",
-            p[outdoorTempSource]?.takeIf { it in setOf("sensor", "both", "weather") } ?: "sensor",
+            p[outdoorTempSource]?.let { if (it == "both") "weather" else it }
+                ?.takeIf { it in setOf("sensor", "weather") } ?: "sensor",
             p[weatherLocationName]?.takeIf { it.isNotBlank() } ?: "Ljubljana",
             p[weatherLatitude]?.takeIf { it.isFinite() && it in -90.0..90.0 } ?: 46.0569,
             p[weatherLongitude]?.takeIf { it.isFinite() && it in -180.0..180.0 } ?: 14.5058)

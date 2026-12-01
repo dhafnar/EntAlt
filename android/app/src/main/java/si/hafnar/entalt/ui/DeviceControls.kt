@@ -22,6 +22,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -982,20 +984,23 @@ import si.hafnar.entalt.domain.*
     val source = state.preferences.outdoorTempSource
     val weatherTemp = state.weather.temperatureC
     val displayTemp = when {
-        isOutside && source == "weather" && weatherTemp != null -> weatherTemp
+        isOutside && source == "weather" -> weatherTemp
         else -> device.temperature(control.kind)
     }
-    val reading = displayTemp?.let { stringResource(R.string.celsius, it) }
-        ?: stringResource(R.string.unknown)
-    val weatherSubtitle = when {
-        !isOutside || weatherTemp == null -> null
-        source == "weather" -> state.preferences.weatherLocationName
-        source == "both" -> stringResource(
-            R.string.weather_alt_reading,
-            state.preferences.weatherLocationName,
-            stringResource(R.string.celsius, weatherTemp)
-        )
-        else -> null
+    val reading = when {
+        isOutside && source == "weather" && weatherTemp == null && state.weather.loading -> stringResource(R.string.weather_loading)
+        else -> displayTemp?.let { stringResource(R.string.celsius, it) } ?: stringResource(R.string.unknown)
+    }
+    val weatherSubtitle = if (isOutside && source == "weather") state.preferences.weatherLocationName else null
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val readingColor = if (isOutside) {
+        when (outdoorTemperatureTone(displayTemp)) {
+            OutdoorTempTone.Freezing -> if (isDark) Color(0xFF7CC4FA) else Color(0xFF1565C0)
+            OutdoorTempTone.Hot -> if (isDark) Color(0xFFFF7A70) else Color(0xFFC62828)
+            OutdoorTempTone.Normal -> MaterialTheme.colorScheme.onSurface
+        }
+    } else {
+        MaterialTheme.colorScheme.onSurface
     }
     val scale = panelScale(panel)
 
@@ -1049,7 +1054,7 @@ import si.hafnar.entalt.domain.*
                     fontFeatureSettings = "tnum",
                     fontWeight = FontWeight.Bold
                 ),
-                color = MaterialTheme.colorScheme.onSurface
+                color = readingColor
             )
         }
     }
