@@ -426,4 +426,26 @@ class DomainTest {
         assertFalse(customized.forDemo().showHeatingRooms)
         assertTrue(customized.forDemo().childLock)
     }
+
+    @Test fun outdoorWeatherPreferencesHaveExpectedDefaultsAndScope() {
+        val defaults = Preferences()
+        assertEquals("sensor", defaults.outdoorTempSource)
+        assertEquals("Ljubljana", defaults.weatherLocationName)
+        assertEquals(46.0569, defaults.weatherLatitude, 0.0001)
+        assertEquals(14.5058, defaults.weatherLongitude, 0.0001)
+
+        val customized = defaults.copy(
+            disclaimerAccepted = true,
+            outdoorTempSource = "both",
+            weatherLocationName = "Maribor, SI",
+            weatherLatitude = 46.5547,
+            weatherLongitude = 15.6459,
+        ).forAccount("alice")
+        val switchedAccount = customized.forAccount("bob")
+        assertEquals("both", switchedAccount.outdoorTempSource)
+        assertEquals("Maribor, SI", switchedAccount.weatherLocationName)
+        assertEquals(46.5547, switchedAccount.weatherLatitude, 0.0001)
+        assertEquals("both", customized.forDemo().outdoorTempSource)
+        assertEquals("Maribor, SI", customized.forDemo().weatherLocationName)
+    }
 }

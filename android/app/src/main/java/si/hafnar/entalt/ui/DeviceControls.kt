@@ -977,8 +977,26 @@ import si.hafnar.entalt.domain.*
     val device = control.device
     var editing by remember(device.id) { mutableStateOf(false) }
     val editLabel = stringResource(R.string.edit_device)
-    val reading = device.temperature(control.kind)?.let { stringResource(R.string.celsius, it) }
+    val isOutside = control.kind == Attr.OUTSIDE ||
+        (control.kind == Attr.TEMPERATURE && isExplicitOutsideLabel(device.serverName))
+    val source = state.preferences.outdoorTempSource
+    val weatherTemp = state.weather.temperatureC
+    val displayTemp = when {
+        isOutside && source == "weather" && weatherTemp != null -> weatherTemp
+        else -> device.temperature(control.kind)
+    }
+    val reading = displayTemp?.let { stringResource(R.string.celsius, it) }
         ?: stringResource(R.string.unknown)
+    val weatherSubtitle = when {
+        !isOutside || weatherTemp == null -> null
+        source == "weather" -> state.preferences.weatherLocationName
+        source == "both" -> stringResource(
+            R.string.weather_alt_reading,
+            state.preferences.weatherLocationName,
+            stringResource(R.string.celsius, weatherTemp)
+        )
+        else -> null
+    }
     val scale = panelScale(panel)
 
     if (editing) DeviceEditor(device, repository) { editing = false }
@@ -1006,14 +1024,24 @@ import si.hafnar.entalt.domain.*
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(if (panel) (28 * scale).dp else 24.dp)
             )
-            Text(
-                controlDisplayName(control, state),
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = if (panel) (19 * scale).sp else 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    controlDisplayName(control, state),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = if (panel) (19 * scale).sp else 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (weatherSubtitle != null) {
+                    Text(
+                        weatherSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             Text(
                 reading,
                 style = TextStyle(

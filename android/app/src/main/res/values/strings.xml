@@ -347,4 +347,20 @@
     <string name="child_lock">Panel child lock</string>
     <string name="child_lock_description">Require holding the 480×480 clock display to open controls or settings.</string>
     <string name="child_lock_hold_hint">Locked · Hold to unlock</string>
+    <string name="outdoor_temp_source">Outdoor temperature</string>
+    <string name="outdoor_temp_source_description">Show an alternative Open-Meteo weather temperature alongside or instead of the Entia sensor.</string>
+    <string name="outdoor_source_sensor">Sensor</string>
+    <string name="outdoor_source_both">Both</string>
+    <string name="outdoor_source_weather">Weather</string>
+    <string name="outdoor_source_sensor_long">Sensor only</string>
+    <string name="outdoor_source_both_long">Sensor + Weather</string>
+    <string name="outdoor_source_weather_long">Weather only</string>
+    <string name="weather_location">Weather location</string>
+    <string name="weather_location_search_hint">Search city (e.g. Ljubljana)</string>
+    <string name="weather_search">Search</string>
+    <string name="weather_no_results">No matching locations found.</string>
+    <string name="weather_presets">Quick cities</string>
+    <string name="weather_loading">Loading weather…</string>
+    <string name="weather_unavailable">Weather unavailable</string>
+    <string name="weather_alt_reading">%1$s · %2$s</string>
 </resources>

@@ -27,7 +27,8 @@ import si.hafnar.entalt.data.*
     var section by rememberSaveable { mutableStateOf("main") }
     val stepBack = {
         section = when (section) {
-            "displayRoom", "startupRoom" -> "display"
+            "displayRoom", "startupRoom", "outdoorSource" -> "display"
+            "weatherLocation" -> "outdoorSource"
             "theme" -> "appearance"
             "logout" -> "account"
             else -> "main"
@@ -45,9 +46,20 @@ import si.hafnar.entalt.data.*
             back,
             "displayRoom" to stringResource(R.string.display_room),
             "startupRoom" to stringResource(R.string.startup_room),
+            "outdoorSource" to stringResource(R.string.outdoor_temp_source),
             "heatingRooms" to stringResource(R.string.show_heating_rooms),
             "childLock" to stringResource(R.string.child_lock)
         )
+        "outdoorSource" -> buildList {
+            add(back)
+            add("sensor" to stringResource(R.string.outdoor_source_sensor_long))
+            add("both" to stringResource(R.string.outdoor_source_both_long))
+            add("weather" to stringResource(R.string.outdoor_source_weather_long))
+            if (prefs.outdoorTempSource != "sensor") {
+                add("weatherLocation" to prefs.weatherLocationName)
+            }
+        }
+        "weatherLocation" -> listOf(back) + WEATHER_PRESET_LOCATIONS.map { it.name to it.name }
         "appearance" -> listOf(
             back,
             "theme" to stringResource(R.string.theme),
@@ -94,6 +106,8 @@ import si.hafnar.entalt.data.*
         "theme" -> prefs.theme
         "language" -> prefs.language
         "cooling" -> prefs.hideCooling.toString()
+        "outdoorSource" -> prefs.outdoorTempSource
+        "weatherLocation" -> prefs.weatherLocationName
         "displayRoom" -> prefs.displayRoom?.toString() ?: "automatic"
         "startupRoom" -> prefs.startupRoom?.toString() ?: "automatic"
         else -> null
@@ -117,6 +131,15 @@ import si.hafnar.entalt.data.*
                 "heatingRooms" -> repository.updatePreferences { it.copy(showHeatingRooms = !it.showHeatingRooms) }
                 "childLock" -> repository.updatePreferences { it.copy(childLock = !it.childLock) }
                 else -> section = value
+            }
+            "outdoorSource" -> if (value == "weatherLocation") {
+                section = "weatherLocation"
+            } else {
+                repository.setOutdoorTempSource(value)
+            }
+            "weatherLocation" -> {
+                WEATHER_PRESET_LOCATIONS.firstOrNull { it.name == value }?.let(repository::setWeatherLocation)
+                section = "outdoorSource"
             }
             "displayRoom" -> { repository.updatePreferences { it.copy(displayRoom = value.toLongOrNull()) }; section = "display" }
             "startupRoom" -> { repository.updatePreferences { it.copy(startupRoom = value.toLongOrNull()) }; section = "display" }

@@ -113,9 +113,26 @@ import si.hafnar.entalt.domain.Room
     }
     val room = state.home.displayRoom(roomId ?: state.preferences.displayRoom)
     val indoor = room?.let { state.home.indoorTemperature(it.id) }
-    val outdoor = state.home.outdoorTemperature(room?.id)
+    val sensorOutdoor = state.home.outdoorTemperature(room?.id)
+    val outdoorSource = state.preferences.outdoorTempSource
+    val weatherOutdoor = state.weather.temperatureC
+    val outsidePrimary = when (outdoorSource) {
+        "weather" -> weatherOutdoor
+        else -> sensorOutdoor
+    }
     val insideText = indoor?.let { stringResource(R.string.display_temperature, number.format(it)) } ?: "—"
-    val outsideText = outdoor?.let { stringResource(R.string.display_temperature, number.format(it)) } ?: "—"
+    val outsideText = outsidePrimary?.let { stringResource(R.string.display_temperature, number.format(it)) } ?: "—"
+    val outsideSecondary: String? = when (outdoorSource) {
+        "weather" -> state.preferences.weatherLocationName
+        "both" -> weatherOutdoor?.let {
+            stringResource(
+                R.string.weather_alt_reading,
+                state.preferences.weatherLocationName,
+                stringResource(R.string.display_temperature, number.format(it))
+            )
+        } ?: if (state.weather.loading) stringResource(R.string.weather_loading) else null
+        else -> null
+    }
     var showControls by remember { mutableStateOf(false) }
     val childLock = state.preferences.childLock
     var holding by remember { mutableStateOf(false) }
@@ -251,6 +268,19 @@ import si.hafnar.entalt.domain.Room
                             )
                             Spacer(Modifier.height(4.dp))
                             FadingReading(outsideText, white, readingSize)
+                            if (outsideSecondary != null) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    outsideSecondary,
+                                    fontSize = (effectiveDim * 0.036f).coerceIn(11f, 15f).sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = soft,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("outdoor_alt_reading")
+                                )
+                            }
                         }
                     }
                     if (state.demo) {

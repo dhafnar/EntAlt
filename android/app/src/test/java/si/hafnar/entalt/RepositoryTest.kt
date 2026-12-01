@@ -1087,4 +1087,59 @@ class RepositoryTest {
             repoRef.close()
         }
     }
+
+    @Test fun outdoorWeatherSourceFetchesAndSwitchesCleanlyAndStaysOfflineInDemo() = scenario {
+        var fetchCalls = 0
+        val fetchedCoords = mutableListOf<Pair<Double, Double>>()
+        val fakeWeather = object : WeatherGateway {
+            override suspend fun fetchTemperature(latitude: Double, longitude: Double): Double {
+                fetchCalls++
+                fetchedCoords += latitude to longitude
+                return if (latitude > 46.3) 4.2 else 6.8
+            }
+
+            override suspend fun searchLocations(query: String): List<WeatherLocation> =
+                listOf(WeatherLocation("Maribor, SI", 46.5547, 15.6459))
+        }
+        val accounts = Accounts(Credentials("alice", "secret"))
+        val prefs = Prefs(Preferences(disclaimerAccepted = true))
+        val r = EntiaRepository(
+            accounts,
+            prefs,
+            { Gateway() },
+            dispatcher = dispatcher(),
+            io = dispatcher(),
+            weatherGateway = fakeWeather,
+        )
+        try {
+            r.setForeground(true)
+            ready(r)
+            settle()
+            // Default "sensor" mode makes 0 weather calls.
+            assertEquals(0, fetchCalls)
+            assertNull(r.state.value.weather.temperatureC)
+
+            // Switching to "both" fetches Open-Meteo temperature for default Ljubljana.
+            r.setOutdoorTempSource("both")
+            state(r) { it.weather.temperatureC != null }
+            assertEquals(1, fetchCalls)
+            assertEquals(6.8, r.state.value.weather.temperatureC!!, 0.001)
+
+            // Changing location clears stale reading and fetches the new coordinates.
+            r.setWeatherLocation(WeatherLocation("Maribor, SI", 46.5547, 15.6459))
+            state(r) { it.weather.temperatureC == 4.2 }
+            assertEquals(2, fetchCalls)
+            assertEquals(46.5547 to 15.6459, fetchedCoords.last())
+
+            // Demo mode simulates weather without calling WeatherGateway.
+            r.logout()
+            state(r) { !it.restoring && it.username == null }
+            val callsBeforeDemo = fetchCalls
+            r.demo()
+            assertEquals(7.5, r.state.value.weather.temperatureC!!, 0.001)
+            assertEquals(callsBeforeDemo, fetchCalls)
+        } finally {
+            r.close()
+        }
+    }
 }

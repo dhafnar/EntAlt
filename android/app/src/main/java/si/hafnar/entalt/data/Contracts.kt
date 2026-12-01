@@ -128,6 +128,10 @@ data class Preferences(
     val hueBindings: Map<Long, HueBinding> = emptyMap(),
     val standaloneHueLights: List<StandaloneHueLight> = emptyList(),
     val language: String = "system",
+    val outdoorTempSource: String = "sensor",
+    val weatherLocationName: String = "Ljubljana",
+    val weatherLatitude: Double = 46.0569,
+    val weatherLongitude: Double = 14.5058,
 ) {
     fun hueBindingFor(deviceId: Long): HueBinding? =
         hueBindings[deviceId] ?: standaloneHueLights.firstOrNull { it.id == deviceId }?.let { HueBinding(it.targets) }

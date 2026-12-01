@@ -347,4 +347,20 @@
     <string name="child_lock">Otroška ključavnica zaslona</string>
     <string name="child_lock_description">Za odpiranje upravljanja ali nastavitev na zaslonu 480×480 je potreben daljši dotik.</string>
     <string name="child_lock_hold_hint">Zaklenjeno · Pridržite za odklep</string>
+    <string name="outdoor_temp_source">Zunanja temperatura</string>
+    <string name="outdoor_temp_source_description">Prikaži alternativno temperaturo Open-Meteo ob senzorju Entia ali namesto njega.</string>
+    <string name="outdoor_source_sensor">Senzor</string>
+    <string name="outdoor_source_both">Oboje</string>
+    <string name="outdoor_source_weather">Vreme</string>
+    <string name="outdoor_source_sensor_long">Samo senzor</string>
+    <string name="outdoor_source_both_long">Senzor + Vreme</string>
+    <string name="outdoor_source_weather_long">Samo vreme</string>
+    <string name="weather_location">Lokacija vremena</string>
+    <string name="weather_location_search_hint">Išči kraj (npr. Ljubljana)</string>
+    <string name="weather_search">Išči</string>
+    <string name="weather_no_results">Ni najdenih krajev.</string>
+    <string name="weather_presets">Hitri kraji</string>
+    <string name="weather_loading">Nalaganje vremena …</string>
+    <string name="weather_unavailable">Vreme ni na voljo</string>
+    <string name="weather_alt_reading">%1$s · %2$s</string>
 </resources>

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 import si.hafnar.entalt.BuildConfig
 import si.hafnar.entalt.R
 import si.hafnar.entalt.data.*
@@ -870,12 +871,21 @@ internal fun controls(home: Home, room: Long?): List<Control> = home.devices.val
     onConnection: () -> Unit
 ) {
     var choosingStartup by rememberSaveable { mutableStateOf(false) }
+    var choosingWeatherLocation by rememberSaveable { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     var showingHidden by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(showingHidden || choosingStartup) {
         showingHidden = false
         choosingStartup = false
+    }
+
+    if (choosingWeatherLocation) {
+        WeatherLocationDialog(
+            state = state,
+            repository = repository,
+            onDismiss = { choosingWeatherLocation = false }
+        )
     }
 
     if (showingHidden) {
@@ -1040,6 +1050,77 @@ internal fun controls(home: Home, room: Long?): List<Control> = home.devices.val
             }
         }
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.outdoor_temp_source), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.outdoor_temp_source_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val outdoorOptions = listOf(
+                    "sensor" to stringResource(R.string.outdoor_source_sensor),
+                    "both" to stringResource(R.string.outdoor_source_both),
+                    "weather" to stringResource(R.string.outdoor_source_weather),
+                )
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    outdoorOptions.forEachIndexed { index, (value, label) ->
+                        SegmentedButton(
+                            selected = state.preferences.outdoorTempSource == value,
+                            onClick = { repository.setOutdoorTempSource(value) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = outdoorOptions.size)
+                        ) {
+                            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+        if (state.preferences.outdoorTempSource != "sensor") {
+            item {
+                val weatherSubtitle = when {
+                    state.weather.loading -> stringResource(R.string.weather_loading)
+                    state.weather.temperatureC != null -> stringResource(
+                        R.string.weather_alt_reading,
+                        state.preferences.weatherLocationName,
+                        stringResource(R.string.celsius, state.weather.temperatureC)
+                    )
+                    state.weather.error != null -> "${state.preferences.weatherLocationName} · ${stringResource(R.string.weather_unavailable)}"
+                    else -> state.preferences.weatherLocationName
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        { choosingWeatherLocation = true },
+                        Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                            Text(stringResource(R.string.weather_location))
+                            Text(
+                                weatherSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(
+                        onClick = repository::refreshWeather,
+                        enabled = !state.weather.loading && !state.demo,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Outlined.Refresh, stringResource(R.string.refresh))
+                    }
+                }
+            }
+        }
+        item {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1099,6 +1180,122 @@ internal fun controls(home: Home, room: Long?): List<Control> = home.devices.val
             }
         }
     }
+}
+
+@Composable private fun WeatherLocationDialog(
+    state: AppState,
+    repository: EntiaRepository,
+    onDismiss: () -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var searched by remember { mutableStateOf(false) }
+    var searchResults by remember { mutableStateOf<List<WeatherLocation>>(emptyList()) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+
+    val runSearch = {
+        val trimmed = query.trim()
+        if (trimmed.length >= 2 && !searching) {
+            searching = true
+            searchError = null
+            coroutineScope.launch {
+                try {
+                    searchResults = repository.searchWeatherLocations(trimmed)
+                    searched = true
+                } catch (e: Exception) {
+                    searchResults = emptyList()
+                    searched = true
+                    searchError = e.message ?: "Search failed"
+                } finally {
+                    searching = false
+                }
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.weather_location)) },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text(stringResource(R.string.weather_location_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { runSearch() })
+                    )
+                    FilledTonalButton(
+                        onClick = runSearch,
+                        enabled = query.trim().length >= 2 && !searching,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        if (searching) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(stringResource(R.string.weather_search))
+                        }
+                    }
+                }
+                if (searchError != null) {
+                    Text(searchError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                } else if (searched && searchResults.isEmpty()) {
+                    Text(stringResource(R.string.weather_no_results), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (searchResults.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        searchResults.forEach { loc ->
+                            OutlinedButton(
+                                onClick = {
+                                    repository.setWeatherLocation(loc)
+                                    onDismiss()
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(loc.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+                Text(
+                    stringResource(R.string.weather_presets),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WEATHER_PRESET_LOCATIONS.forEach { preset ->
+                        FilterChip(
+                            selected = state.preferences.weatherLocationName == preset.name,
+                            onClick = {
+                                repository.setWeatherLocation(preset)
+                                onDismiss()
+                            },
+                            label = { Text(preset.name) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }
 
 @Composable private fun Connection(state: AppState, repository: EntiaRepository) {

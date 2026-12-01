@@ -33,6 +33,10 @@ class AppPreferences(context: Context) : PreferenceStore {
     private val hueBindings = stringPreferencesKey("hue_bindings")
     private val standaloneHueLights = stringPreferencesKey("standalone_hue_lights")
     private val language = stringPreferencesKey("language")
+    private val outdoorTempSource = stringPreferencesKey("outdoor_temp_source")
+    private val weatherLocationName = stringPreferencesKey("weather_location_name")
+    private val weatherLatitude = doublePreferencesKey("weather_latitude")
+    private val weatherLongitude = doublePreferencesKey("weather_longitude")
     private fun decodeMap(value: String?): Map<Long, String> = runCatching {
         (Json.parseToJsonElement(value ?: "{}") as? JsonObject).orEmpty().mapNotNull { (key, value) ->
             val id = key.toLongOrNull()
@@ -146,7 +150,11 @@ class AppPreferences(context: Context) : PreferenceStore {
             p[hueEnabled] ?: false,
             decodeHueBindings(p[hueBindings]),
             decodeStandaloneHueLights(p[standaloneHueLights]),
-            p[language]?.takeIf { it in setOf("system", "en", "sl") } ?: "system")
+            p[language]?.takeIf { it in setOf("system", "en", "sl") } ?: "system",
+            p[outdoorTempSource]?.takeIf { it in setOf("sensor", "both", "weather") } ?: "sensor",
+            p[weatherLocationName]?.takeIf { it.isNotBlank() } ?: "Ljubljana",
+            p[weatherLatitude]?.takeIf { it.isFinite() && it in -90.0..90.0 } ?: 46.0569,
+            p[weatherLongitude]?.takeIf { it.isFinite() && it in -180.0..180.0 } ?: 14.5058)
     }
     override suspend fun save(preferences: Preferences) {
         store.edit { p ->
@@ -169,6 +177,10 @@ class AppPreferences(context: Context) : PreferenceStore {
             p[hueBindings] = encodeHueBindings(preferences.hueBindings)
             p[standaloneHueLights] = encodeStandaloneHueLights(preferences.standaloneHueLights)
             p[language] = preferences.language
+            p[outdoorTempSource] = preferences.outdoorTempSource
+            p[weatherLocationName] = preferences.weatherLocationName
+            p[weatherLatitude] = preferences.weatherLatitude
+            p[weatherLongitude] = preferences.weatherLongitude
         }
     }
     override suspend fun clearAccount() { store.edit {

@@ -63,6 +63,13 @@ data class HueState(
         )
     }
 }
+data class WeatherState(
+    val temperatureC: Double? = null,
+    val fetchedAt: Long = 0L,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
 data class AppState(
     val restoring: Boolean = true,
     val acceptingDisclaimer: Boolean = false,
@@ -82,6 +89,7 @@ data class AppState(
     val commands: Map<Long, Command> = emptyMap(),
     val tilts: Map<Long, BlindTiltState> = emptyMap(),
     val hue: HueState = HueState(),
+    val weather: WeatherState = WeatherState(),
 )
 
 data class ResolvedLightState(
@@ -131,6 +139,8 @@ class EntiaRepository(
     private val huePollDelayMillis: Long = 1500L,
     private val huePairingTimeoutSeconds: Int = 30,
     private val hueMainsBootDelayMillis: Long = 1200L,
+    private val weatherGateway: WeatherGateway = OpenMeteoApi(),
+    private val weatherPollMillis: Long = 15 * 60_000L,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val accountLock = Mutex()
@@ -149,6 +159,8 @@ class EntiaRepository(
     private var hueRefreshJob: Job? = null
     private val hueBootSyncJobs = mutableMapOf<Long, Job>()
     private val hueMainsBootUntil = mutableMapOf<Long, Long>()
+    private var weatherPollJob: Job? = null
+    private var weatherFetchJob: Job? = null
 
     private inner class Session(val api: EntiaGateway, var flat: JsonObject, var lastDevices: JsonElement? = null) {
         val jobs = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
@@ -170,6 +182,7 @@ class EntiaRepository(
             if (!loadedPreferences.disclaimerAccepted) mutable.value = mutable.value.copy(restoring = false)
             else {
                 if (loadedPreferences.hueEnabled) restoreHue()
+                syncWeatherLoop()
                 restoreAccount(ticket)
             }
         }
@@ -211,6 +224,7 @@ class EntiaRepository(
                     mutable.value = mutable.value.copy(preferences = accepted, acceptingDisclaimer = false, restoring = true)
                 }
                 if (loadedPreferences.hueEnabled) restoreHue()
+                syncWeatherLoop()
                 restoreAccount(ticket)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
@@ -282,7 +296,9 @@ class EntiaRepository(
                     mutable.value = AppState(restoring = false, username = credentials.username,
                         preferences = owned, foreground = old.foreground,
                         hue = old.hue,
+                        weather = old.weather,
                         error = if (preferenceFailure) text(TextKey.AccountPreferencesUnsaved) else null)
+                    syncWeatherLoop()
                     refresh(s)
                     if (old.foreground) startWorkers(s)
                 } } finally { accountMutations-- }
@@ -304,6 +320,7 @@ class EntiaRepository(
             huePollJob?.cancel()
             huePollJob = null
         }
+        syncWeatherLoop()
         val s = session ?: return
         if (foreground) { refresh(s); startWorkers(s) }
         else { s.workers?.cancel(); s.workers = null; mutable.value = mutable.value.copy(socketConnected = false) }
@@ -347,6 +364,7 @@ class EntiaRepository(
         resetConnection()
         val current = mutable.value
         if (current.preferences.hueEnabled && current.hue.paired && !current.demo) refreshHue()
+        if (current.preferences.outdoorTempSource != "sensor" && !current.demo) refreshWeather()
     }
 
     fun resetConnection() {
@@ -1350,7 +1368,13 @@ class EntiaRepository(
         mutable.value = AppState(restoring = false, username = text(TextKey.DemoHome), demo = true, home = home,
             preferences = prefs,
             restReachable = true, foreground = mutable.value.foreground,
-            hue = if (prefs.hueEnabled) demoHueState() else HueState())
+            hue = if (prefs.hueEnabled) demoHueState() else HueState(),
+            weather = if (prefs.outdoorTempSource != "sensor") {
+                WeatherState(temperatureC = 7.5, fetchedAt = System.currentTimeMillis())
+            } else {
+                WeatherState()
+            })
+        syncWeatherLoop()
     }
 
     fun logout() {
@@ -1364,7 +1388,9 @@ class EntiaRepository(
             standaloneHueLights = emptyList())
         mutable.value = AppState(restoring = !wasDemo, foreground = mutable.value.foreground,
             preferences = clearedPrefs,
-            hue = if (wasDemo) HueState() else mutable.value.hue)
+            hue = if (wasDemo) HueState() else mutable.value.hue,
+            weather = if (wasDemo) WeatherState() else mutable.value.weather)
+        syncWeatherLoop()
         if (wasDemo) {
             if (loadedPreferences.hueEnabled) restoreHue()
             return
@@ -1387,12 +1413,123 @@ class EntiaRepository(
         }
     }
 
+    fun setOutdoorTempSource(source: String) {
+        if (source !in setOf("sensor", "both", "weather")) return
+        updatePreferences { it.copy(outdoorTempSource = source) }
+        syncWeatherLoop()
+    }
+
+    fun setWeatherLocation(location: WeatherLocation) {
+        val cleanName = location.name.trim()
+        if (cleanName.isEmpty() || !location.latitude.isFinite() || !location.longitude.isFinite()) return
+        if (location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0) return
+        updatePreferences {
+            it.copy(
+                weatherLocationName = cleanName,
+                weatherLatitude = location.latitude,
+                weatherLongitude = location.longitude,
+            )
+        }
+        mutable.value = mutable.value.copy(weather = WeatherState())
+        syncWeatherLoop()
+    }
+
+    fun refreshWeather() {
+        val current = mutable.value
+        if (!current.preferences.disclaimerAccepted || current.preferences.outdoorTempSource == "sensor" || current.demo) return
+        weatherFetchJob?.cancel()
+        weatherFetchJob = scope.launch { fetchWeatherOnce() }
+    }
+
+    suspend fun searchWeatherLocations(query: String): List<WeatherLocation> {
+        if (!loadedPreferences.disclaimerAccepted) return emptyList()
+        if (mutable.value.demo) {
+            val q = query.trim().lowercase()
+            return if (q.isEmpty()) WEATHER_PRESET_LOCATIONS
+            else WEATHER_PRESET_LOCATIONS.filter { it.name.lowercase().contains(q) }
+        }
+        return withContext(io) { weatherGateway.searchLocations(query) }
+    }
+
+    private fun syncWeatherLoop() {
+        weatherPollJob?.cancel()
+        weatherPollJob = null
+        weatherFetchJob?.cancel()
+        weatherFetchJob = null
+        val current = mutable.value
+        val prefs = current.preferences
+        if (!prefs.disclaimerAccepted || prefs.outdoorTempSource == "sensor") {
+            if (current.weather != WeatherState()) {
+                mutable.value = current.copy(weather = WeatherState())
+            }
+            return
+        }
+        if (current.demo) {
+            if (current.weather.temperatureC == null) {
+                mutable.value = current.copy(
+                    weather = WeatherState(temperatureC = 7.5, fetchedAt = System.currentTimeMillis())
+                )
+            }
+            return
+        }
+        if (!current.foreground) return
+        weatherPollJob = scope.launch {
+            fetchWeatherOnce()
+            while (isActive) {
+                delay(weatherPollMillis)
+                fetchWeatherOnce()
+            }
+        }
+    }
+
+    private suspend fun fetchWeatherOnce() {
+        val startPrefs = mutable.value.preferences
+        val lat = startPrefs.weatherLatitude
+        val lon = startPrefs.weatherLongitude
+        if (!startPrefs.disclaimerAccepted || startPrefs.outdoorTempSource == "sensor" || mutable.value.demo) return
+        mutable.value = mutable.value.copy(weather = mutable.value.weather.copy(loading = true, error = null))
+        try {
+            val temp = withContext(io) { weatherGateway.fetchTemperature(lat, lon) }
+            val latest = mutable.value
+            val latestPrefs = latest.preferences
+            if (latestPrefs.outdoorTempSource != "sensor" && !latest.demo &&
+                latestPrefs.weatherLatitude == lat && latestPrefs.weatherLongitude == lon
+            ) {
+                mutable.value = latest.copy(
+                    weather = WeatherState(
+                        temperatureC = temp,
+                        fetchedAt = System.currentTimeMillis(),
+                        loading = false,
+                        error = null,
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val latest = mutable.value
+            val latestPrefs = latest.preferences
+            if (latestPrefs.outdoorTempSource != "sensor" && !latest.demo &&
+                latestPrefs.weatherLatitude == lat && latestPrefs.weatherLongitude == lon
+            ) {
+                mutable.value = latest.copy(
+                    weather = latest.weather.copy(
+                        loading = false,
+                        error = e.message ?: "Weather unavailable",
+                    )
+                )
+            }
+        }
+    }
+
     fun close() {
         attempt++
         session?.close(); session = null
         hueJob?.cancel(); hueJob = null
         huePollJob?.cancel(); huePollJob = null
         hueRefreshJob?.cancel(); hueRefreshJob = null
+        weatherPollJob?.cancel(); weatherPollJob = null
+        weatherFetchJob?.cancel(); weatherFetchJob = null
         cancelAllHueBootSyncJobs()
         hueGateway?.close(); hueGateway = null
         scope.cancel()
